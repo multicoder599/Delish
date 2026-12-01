@@ -301,7 +301,9 @@ tbody tr:hover{background:#fafafa}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             <input type="text" id="q" placeholder="Search dish or drink..." oninput="renderGrid()">
           </div>
+          <div class="fg" style="min-width:130px;max-width:160px;margin-left:auto"><label>Recording date</label><input type="date" id="salesDate" onchange="onSalesDateChange()"></div>
         </div>
+        <div id="backdateBanner" style="display:none;background:var(--amber-soft);border:1.5px solid #fde68a;color:var(--amber);border-radius:var(--r-md);padding:9px 14px;font-size:12.5px;font-weight:700;margin-bottom:12px"></div>
         <div class="cats" id="cats"></div>
         <div class="grid-wrap"><div class="grid" id="grid"></div></div>
       </div>
@@ -393,6 +395,7 @@ tbody tr:hover{background:#fafafa}
         <div class="wf">
           <div class="wf-row">
             <div class="fg" style="flex:2"><label>Product / Description</label><input type="text" id="exDesc" placeholder="e.g. 10kg wheat flour, charcoal, cooking oil"></div>
+            <div class="fg" style="min-width:135px"><label>For Date (blank = today)</label><input type="date" id="exDate"></div>
             <div class="fg"><label>Type</label><select id="exCat"><option value="stock">Stock purchase</option><option value="operational">Operational cost</option></select></div>
             <div class="fg"><label>Amount (KES)</label><input type="number" id="exAmt" min="0" placeholder="0.00"></div>
             <button class="btn-w" onclick="saveExpense()">Record</button>
@@ -412,10 +415,12 @@ tbody tr:hover{background:#fafafa}
         <div class="panel-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg> Closing Balances</div>
         <div class="wf">
           <div class="wf-row">
+            <div class="fg" style="min-width:150px"><label>For Date (leave = today)</label><input type="date" id="balDate" onchange="loadBalView()"></div>
             <div class="fg"><label>Total on M-Pesa (KES)</label><input type="number" id="balMpesa" min="0" placeholder="0.00"></div>
             <div class="fg"><label>Total Cash in Till (KES)</label><input type="number" id="balCash" min="0" placeholder="0.00"></div>
             <button class="btn-w" onclick="saveBalance()">Save Balance</button>
           </div>
+          <p style="font-size:11.5px;color:var(--faint);font-weight:600">Missed a day? Pick that date above and save — you can correct any day&apos;s balance.</p>
         </div>
       </div>
       <div class="panel">
@@ -469,7 +474,6 @@ tbody tr:hover{background:#fafafa}
   <div class="rd"></div>
   <div style="text-align:center;margin-top:12px">
     <div>**** Asante! Karibu Tena! ****</div>
-    <div>For Deliveries and Orders call 0793001112</div>
     <div style="margin-top:4px;font-size:10px">Powered by Delish Dish POS</div>
   </div>
 </div>
@@ -550,6 +554,24 @@ function enterApp() {
   document.getElementById('sbAvatar').textContent = me.name.substring(0, 1).toUpperCase();
   initTabs();
   loadMenu();
+  let sd = localStorage.getItem('dd_salesDate');
+  if (!sd || sd < todayStr()) sd = todayStr(); // auto-reset stale backdate
+  document.getElementById('salesDate').value = sd;
+  updateBackdateBanner();
+}
+
+function salesDateVal() { return document.getElementById('salesDate').value || todayStr(); }
+function onSalesDateChange() {
+  localStorage.setItem('dd_salesDate', salesDateVal());
+  updateBackdateBanner();
+}
+function updateBackdateBanner() {
+  const d = salesDateVal();
+  const b = document.getElementById('backdateBanner');
+  if (d !== todayStr()) {
+    b.style.display = 'block';
+    b.innerHTML = 'Backdate mode: sales are being recorded for <b>' + d + '</b>. Switch back to today when done!';
+  } else b.style.display = 'none';
 }
 
 function doLogout() {
@@ -572,7 +594,7 @@ function go(v) {
   if (v === 'spoil') loadSpoilView();
   if (v === 'remain') loadRemainView();
   if (v === 'exp') loadExpView();
-  if (v === 'bal') loadBalView();
+  if (v === 'bal') { if (!document.getElementById('balDate').value) document.getElementById('balDate').value = todayStr(); loadBalView(); }
 }
 
 /* ============ MENU ============ */
@@ -765,6 +787,8 @@ async function saveOrder(t, total) {
     cash_tendered: null,
     cash_change: null
   };
+  const sd = salesDateVal();
+  if (sd !== todayStr()) payload.date = sd;
   try {
     await fetch(API_URL + '/api/orders', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -946,15 +970,17 @@ async function saveRemainder() {
 }
 
 async function loadExpView() {
+  const dateBox = document.getElementById('exDate');
+  if (!dateBox.value) dateBox.value = todayStr();
   try {
     const r = await fetch(API_URL + '/api/expenditures');
     const d = await r.json();
-    const ts = todayStr();
+    const ts = dateBox.value;
     const today = (d.expenses || []).filter(x => todayStrFromDate(x.date) === ts);
     const tb = document.getElementById('exList');
     tb.innerHTML = '';
     if (!today.length) {
-      tb.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--faint);padding:20px;font-weight:600">No expenses recorded today</td></tr>';
+      tb.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--faint);padding:20px;font-weight:600">No expenses recorded for ' + ts + '</td></tr>';
       return;
     }
     today.forEach(x => {
@@ -976,10 +1002,13 @@ async function saveExpense() {
   const amount = parseFloat(document.getElementById('exAmt').value);
   if (!description) return toast('Enter what was bought', 'warn');
   if (!amount || amount <= 0) return toast('Enter the amount', 'warn');
+  const exDate = document.getElementById('exDate').value || todayStr();
+  const expPayload = { description, amount, added_by: me.name, category: document.getElementById('exCat').value };
+  if (exDate !== todayStr()) expPayload.date = exDate;
   try {
     const r = await fetch(API_URL + '/api/expenditures', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ description, amount, added_by: me.name, category: document.getElementById('exCat').value })
+      body: JSON.stringify(expPayload)
     });
     const d = await r.json();
     if (d.success) {
@@ -992,7 +1021,7 @@ async function saveExpense() {
 }
 
 async function loadBalView() {
-  const ts = todayStr();
+  const ts = document.getElementById('balDate').value || todayStr();
   try {
     const [bRes, dRes] = await Promise.all([
       fetch(API_URL + '/api/daily-balance?date=' + ts),
@@ -1026,7 +1055,7 @@ async function saveBalance() {
   try {
     const r = await fetch(API_URL + '/api/daily-balance', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mpesa, cash, recorded_by: me.name })
+      body: JSON.stringify({ mpesa, cash, recorded_by: me.name, date: document.getElementById('balDate').value || todayStr() })
     });
     const d = await r.json();
     if (d.success) { toast('Balance saved for today', 'ok'); loadBalView(); }

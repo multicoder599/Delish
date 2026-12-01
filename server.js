@@ -388,8 +388,12 @@ apiApp.get('/api/expenditures', async (req, res) => {
 
 apiApp.post('/api/expenditures', async (req, res) => {
     try {
-        const { description, amount, added_by, category } = req.body;
-        const newExpense = await Expenditure.create({ description, amount: Number(amount), added_by: added_by || 'Admin', category: ['stock', 'operational'].includes(category) ? category : 'operational' });
+        const { description, amount, added_by, category, date } = req.body;
+        const newExpense = await Expenditure.create({
+            description, amount: Number(amount), added_by: added_by || 'Admin',
+            category: ['stock', 'operational'].includes(category) ? category : 'operational',
+            createdAt: date ? new Date(date + 'T12:00:00') : undefined
+        });
         res.json({ success: true, expense: newExpense });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -449,7 +453,11 @@ apiApp.post('/api/orders', async (req, res) => {
             totalCost += unitCost * item.quantity;
             enrichedItems.push({ ...item, unit_cost: unitCost });
         }
+        const createdAt = req.body.date
+            ? new Date(req.body.date + 'T' + (req.body.time || '12:00') + ':00')
+            : undefined;
         const newOrder = await Order.create({
+            createdAt,
             waiter_id: waiter_id || null,
             table_number: table_number || 'Counter',
             items: enrichedItems,
